@@ -1,0 +1,28 @@
+name: iOS
+
+# Run it from the Actions tab ("Run workflow"), or let build-all.yml call it.
+# Produces an UNSIGNED .ipa (no Apple account needed to build). See docs/IOS.md for how to install it.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build unsigned IPA
+        run: bash scripts/build_ios.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpendScope-ios
+          path: dist/*.ipa
+          if-no-files-found: error
