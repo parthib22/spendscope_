@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -84,5 +85,42 @@ void main() {
     expect(parseAmount('₹1,250.50'), 1250.5);
     expect(parseAmount('abc'), isNull);
     expect(parseAmount(''), isNull);
+  });
+
+  group('real-world exports', () {
+    test("the user's own export (narrow no-break space before AM/PM) parses fully", () {
+      final bytes = File('test/fixtures/spends_nov_2026.csv').readAsBytesSync();
+      expect(bytes.contains(0xAF), isTrue, reason: 'fixture should contain U+202F (E2 80 AF)');
+      final a = analyze(decodeCsvBytes(bytes));
+      expect(a.count, 108);
+      expect(a.total, 30575.0);
+      expect(a.skippedRows, isEmpty);
+    });
+
+    test('same file mis-decoded as Latin-1 still parses', () {
+      final bytes = File('test/fixtures/spends_nov_2026.csv').readAsBytesSync();
+      final a = analyze(latin1.decode(bytes));
+      expect(a.count, 108);
+    });
+
+    test('UTF-16 with BOM, semicolons, a.m./p.m. and no-space AM', () {
+      final utf16 = <int>[0xFF, 0xFE];
+      for (final u in 'amount,comment,commit_time\n10,tea,"11/1/26, 1:05 PM"\n'.codeUnits) {
+        utf16..add(u & 0xFF)..add(u >> 8);
+      }
+      expect(analyze(decodeCsvBytes(utf16)).count, 1);
+      expect(analyze('amount;comment;commit_time\n10;tea;11/1/26, 1:05 PM\n').count, 1);
+      expect(analyze('amount,comment,commit_time\n10,tea,"11/1/26, 1:05 p.m."\n').expenses.single.hour, 13);
+      expect(analyze('amount,comment,commit_time\n10,tea,"11/1/26, 1:05PM"\n').expenses.single.hour, 13);
+    });
+
+    test('the error message says what was wrong', () {
+      try {
+        analyze('amount,comment,commit_time\n10,tea,someday\n');
+        expect(true, isFalse);
+      } on AnalyticsException catch (e) {
+        expect(e.message.contains('time not understood'), isTrue, reason: e.message);
+      }
+    });
   });
 }

@@ -21,4 +21,8 @@ cp -R "$BK/lib/." lib/
 rm -rf "$BK"
 
 python3 scripts/patch_platforms.py
+
+# App icon (from app-icon.png + assets/icon/icon-foreground.png) for Android and iOS
+flutter pub get >/dev/null
+dart run flutter_launcher_icons || echo "WARNING: could not generate launcher icons (the app will use the default Flutter icon)."
 echo "Platform folders ready."

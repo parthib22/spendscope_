@@ -43,5 +43,7 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "app-icon.png"
+  image_path: "app-icon.png"                       # the original rings icon (used for iOS and legacy Android)
+  adaptive_icon_background: "#0B0C1F"              # Android 8+ adaptive icon
+  adaptive_icon_foreground: "assets/icon/icon-foreground.png"
   remove_alpha_ios: true

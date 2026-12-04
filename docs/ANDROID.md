@@ -82,6 +82,7 @@ generates the right per-architecture APK for each user, so users download only w
 | Problem | Fix |
 |---|---|
 | Gemini says "Network error" only on release builds | The INTERNET permission is missing. Run `scripts/prepare_platforms.*` again; it adds it. |
-| "Building with plugins requires symlink support" | Turn on Windows *Developer Mode* (Settings → System → For developers), then run `build.bat` again. No administrator rights needed. |
+| `build.bat` closes immediately | Right-click → *Run as administrator*. |
+| "Building with plugins requires symlink support" | Enable Windows *Developer Mode*, or run `build.bat` as administrator. |
 | Tests fail and block the build | Set `SKIP_TESTS=1` and rerun (and please report the failure). |
 | Gradle/SDK licence errors | Run `flutter doctor --android-licenses` and accept all. |

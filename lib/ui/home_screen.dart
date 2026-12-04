@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/analytics.dart' show decodeCsvBytes;
 import '../state/app_state.dart';
 import 'settings_sheet.dart';
 import 'theme.dart';
@@ -19,7 +20,7 @@ Future<void> pickCsv(BuildContext context) async {
     );
     final file = await openFile(acceptedTypeGroups: [group]);
     if (file == null) return;
-    final text = await file.readAsString();
+    final text = decodeCsvBytes(await file.readAsBytes());
     await state.loadCsv(text, file.name);
   } catch (e) {
     state.toast('⚠️ Could not open that file ($e)', ms: 4200);

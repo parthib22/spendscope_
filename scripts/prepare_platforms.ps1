@@ -44,4 +44,8 @@ if (Test-Path $plist) {
 # ---- stock test references a MyApp class that does not exist here ----
 $wt = 'test\widget_test.dart'
 if ((Test-Path $wt) -and ((Get-Content $wt -Raw) -match 'MyApp')) { Remove-Item $wt }
+# ---- app icon (from app-icon.png + assets\icon\icon-foreground.png) for Android and iOS ----
+& flutter pub get | Out-Null
+& dart run flutter_launcher_icons
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not generate launcher icons - the app will use the default Flutter icon.' }
 Write-Host 'Platform folders ready.'

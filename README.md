@@ -20,22 +20,21 @@ ask for AI features. The API key is stored on the device only.
 
 Columns `amount, comment, commit_time` (other common names are detected: `price`, `note`, `date`,
 `timestamp`, ...). Dates like `11/1/26, 12:57 AM`, `2026-11-01 12:57`, `01-11-2026 12:57` and plain
-dates all work. Unreadable rows are skipped and reported, never fatal. A sample is in
+dates all work, including the "narrow no-break space" Android/Google exports put before AM/PM. The reader also copes with a BOM, UTF-16 files, `;` or tab separators and `a.m./p.m.`. Unreadable rows are skipped and reported, never fatal; if nothing can be read, the error message says why. `test/fixtures/spends_nov_2026.csv` is a real export used as a regression test. A sample is in
 `assets/data/sample.csv` (also available from the app's **Try with sample data** button).
 
 ## Build it (one click)
 
 | You are on | Do this | Result |
 |---|---|---|
-| **Windows** | Double-click **`build.bat`** | Android APKs + an Xcode-ready iOS project zip in `dist\` |
+| **Windows** | Double-click **`build.bat`** | Android APKs + a ready-to-build iOS project `.zip` in `dist\` |
 | **macOS / Linux** | `bash scripts/build_android.sh` | Android APKs in `dist/` |
 | **macOS** | `bash scripts/build_ios.sh` | unsigned `.ipa` in `dist/` |
 | **Any OS, no setup** | GitHub → **Actions → "Build all (Android + iOS)" → Run workflow** | APKs + IPA as downloadable artifacts |
 
 `build.bat` installs everything it needs (Java 17, Android command-line tools, Flutter) into
-`%LOCALAPPDATA%\SpendScopeTools` the first time, so the first run takes a while. It does **not** need
-administrator rights, but Windows **Developer Mode** must be ON (Flutter plugins need symlinks); the script
-checks this and opens the right Settings page if it is off. The only other prerequisite is Git (unless Flutter is already installed).
+`%LOCALAPPDATA%\SpendScopeTools` the first time, so the first run takes a while. It asks for
+administrator rights because Flutter plugins need symlink support on Windows.
 
 iOS can only be compiled on a Mac, which is why the GitHub Actions workflow (it runs on a macOS
 machine) is the easiest way to get an iOS build from a Windows PC. Details: [docs/IOS.md](docs/IOS.md).
@@ -80,7 +79,7 @@ lib/
     gemini.dart                REST client with retries + model fallback      (port of gemini.rs)
   state/app_state.dart       settings, saved data, AI state (ChangeNotifier)
   ui/                        screens, charts (CustomPainter), story mode, settings sheet
-assets/                      fonts (Instrument Serif, Inter - both SIL OFL) + sample CSV
+assets/                      fonts (Instrument Serif, Inter - both SIL OFL), sample CSV, app icon layers
 scripts/                     build and platform-setup scripts
 test/                        unit tests
 ```
@@ -98,6 +97,12 @@ platform files.
   from the old app.
 * Haptics use the platform's built-in feedback; drag-and-drop of files (desktop/browser only in the
   old UI) is replaced by the system file picker.
+
+## App icon
+
+The launcher icon is the original three-ring icon (`app-icon.png`; adaptive layers in `assets/icon/`).
+`scripts/prepare_platforms.*` generates all Android and iOS sizes with `flutter_launcher_icons`.
+To change it, replace `app-icon.png` (1024×1024) and `assets/icon/icon-foreground.png`, then rebuild.
 
 ## Licence
 

@@ -3,6 +3,7 @@
 //
 // This is a line-by-line port of the original Rust `analytics.rs`.
 
+import 'dart:convert';
 import 'dart:math' as math;
 
 // ───────────────────────────── types ─────────────────────────────
@@ -300,7 +301,7 @@ int _year(String s) {
   return y < 69 ? 2000 + y : 1900 + y; // same pivot as chrono's %y
 }
 
-final RegExp _usAmPm = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{2}|\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AaPp][Mm])$');
+final RegExp _usAmPm = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{2}|\d{4}),?\s+(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?$');
 final RegExp _iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$');
 final RegExp _dmy = RegExp(r'^(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2})$');
 final RegExp _isoDate = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$');
@@ -312,7 +313,7 @@ DateTime? parseTime(String raw) {
   if (m != null) {
     var h = int.parse(m.group(4)!);
     if (h < 1 || h > 12) return null;
-    final pm = m.group(6)!.toLowerCase() == 'pm';
+    final pm = m.group(6)!.toLowerCase() == 'p';
     h = h % 12 + (pm ? 12 : 0);
     return _mk(_year(m.group(3)!), int.parse(m.group(1)!), int.parse(m.group(2)!), h, int.parse(m.group(5)!));
   }
@@ -342,7 +343,7 @@ double? parseAmount(String s) {
 }
 
 /// Minimal RFC-4180 reader: quoted fields, "" escapes, CRLF/LF, ragged rows.
-List<List<String>> parseCsvRecords(String text) {
+List<List<String>> parseCsvRecords(String text, {String delimiter = ','}) {
   final rows = <List<String>>[];
   var row = <String>[];
   final field = StringBuffer();
@@ -379,7 +380,7 @@ List<List<String>> parseCsvRecords(String text) {
     } else if (c == '"' && !fieldStarted) {
       inQuotes = true;
       fieldStarted = true;
-    } else if (c == ',') {
+    } else if (c == delimiter) {
       endField();
     } else if (c == '\n') {
       endRow();
@@ -401,16 +402,15 @@ int? _findCol(List<String> headers, List<String> names) {
 }
 
 ({List<_RawRow> rows, List<String> skipped}) _parseCsv(String input) {
-  var text = input;
-  if (text.startsWith('\uFEFF')) text = text.substring(1);
-  final records = parseCsvRecords(text);
+  final text = normalizeCsvText(input);
+  final records = parseCsvRecords(text, delimiter: _detectDelimiter(text));
   if (records.isEmpty) {
     throw AnalyticsException('Could not read CSV header: file is empty');
   }
   final headers = records.first.map((h) => h.trim().toLowerCase()).toList();
   final a = _findCol(headers, ['amount', 'amt', 'price', 'value', 'spent', 'debit']) ?? 0;
   final c = _findCol(headers, ['comment', 'note', 'notes', 'description', 'merchant', 'title', 'name', 'memo', 'category']) ?? 1;
-  final t = _findCol(headers, ['commit_time', 'time', 'date', 'datetime', 'timestamp', 'created_at', 'when']) ?? 2;
+  final t = _findCol(headers, ['commit_time', 'commit time', 'time', 'date', 'datetime', 'timestamp', 'created_at', 'when', 'transaction date', 'transaction_date']) ?? 2;
 
   final rows = <_RawRow>[];
   final skipped = <String>[];
@@ -439,9 +439,54 @@ int? _findCol(List<String> headers, List<String> names) {
     rows.add(_RawRow(amount, get(c) ?? '', at));
   }
   if (rows.isEmpty) {
-    throw AnalyticsException('No valid rows found. Expected columns: amount, comment, commit_time.');
+    final why = skipped.take(2).join('; ');
+    throw AnalyticsException('No valid rows found. Expected columns: amount, comment, commit_time.'
+        '${why.isEmpty ? '' : ' First problems: $why.'}');
   }
   return (rows: rows, skipped: skipped);
+}
+
+// ───────────────────────── input hardening ─────────────────────────
+
+/// Decodes the raw bytes of a picked file: UTF-8 (with or without BOM), UTF-16 (with BOM),
+/// and as a last resort Latin-1, so a differently-encoded export never turns into garbage.
+String decodeCsvBytes(List<int> b) {
+  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) {
+    return String.fromCharCodes([for (var i = 2; i + 1 < b.length; i += 2) b[i] | (b[i + 1] << 8)]);
+  }
+  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) {
+    return String.fromCharCodes([for (var i = 2; i + 1 < b.length; i += 2) (b[i] << 8) | b[i + 1]]);
+  }
+  final start = (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) ? 3 : 0;
+  final body = start == 0 ? b : b.sublist(start);
+  try {
+    return utf8.decode(body);
+  } on FormatException {
+    return latin1.decode(body);
+  }
+}
+
+final RegExp _timeJunk = RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)[^\x00-\x7F\s]*\s*([AaPp])\.?[Mm]\.?(?![A-Za-z])');
+final RegExp _oddSpaces = RegExp('[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]');
+
+/// Cleans up what real-world exports contain: a BOM, the "narrow no-break space" that Google/Android
+/// put before AM/PM (U+202F), and that same character when a file was mis-decoded as Latin-1.
+String normalizeCsvText(String t) {
+  if (t.startsWith('\uFEFF')) t = t.substring(1);
+  t = t.replaceAllMapped(_timeJunk, (m) => '${m[1]} ${m[2]!.toUpperCase()}M');
+  return t.replaceAll(_oddSpaces, ' ');
+}
+
+String _detectDelimiter(String text) {
+  final nl = text.indexOf('\n');
+  final head = nl < 0 ? text : text.substring(0, nl);
+  int n(String c) => c.allMatches(head).length;
+  final counts = {',': n(','), ';': n(';'), '\t': n('\t')};
+  var best = ',';
+  counts.forEach((k, v) {
+    if (v > counts[best]!) best = k;
+  });
+  return best;
 }
 
 // ───────────────────────────── analytics ─────────────────────────────
