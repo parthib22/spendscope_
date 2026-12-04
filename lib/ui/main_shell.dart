@@ -24,12 +24,13 @@ class MainShell extends StatelessWidget {
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         bottom: false,
+        minimum: const EdgeInsets.only(top: 14),
         child: Stack(
           children: [
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -48,7 +49,10 @@ class MainShell extends StatelessWidget {
                 Expanded(
                   child: IndexedStack(
                     index: s.tab,
-                    children: const [OverviewTab(), InsightsTab(), PatternsTab(), AskTab()],
+                    children: [
+                      for (final entry in const [OverviewTab(), InsightsTab(), PatternsTab(), AskTab()].asMap().entries)
+                        TabEnter(active: s.tab == entry.key, child: entry.value),
+                    ],
                   ),
                 ),
               ],

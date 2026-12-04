@@ -144,7 +144,7 @@ class _Bubble extends StatelessWidget {
     final fg = me ? Colors.white : (m.bad ? const Color(0xFFA02025) : AppColors.ink);
     return Reveal(
       durationMs: 400,
-      dy: 0.1,
+      offset: 10,
       child: Align(
         alignment: me ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(

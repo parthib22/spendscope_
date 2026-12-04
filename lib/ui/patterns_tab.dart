@@ -29,7 +29,7 @@ class PatternsTab extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(t, style: serif(26, letterSpacing: -0.4, height: 1.1)),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(sub, style: sans(12.5, color: AppColors.mute)),
             const SizedBox(height: 14),
           ],

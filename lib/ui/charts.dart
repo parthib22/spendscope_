@@ -51,28 +51,27 @@ class Sparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
+    final totals = analytics.daily.map((d) => d.total).toList();
+    return SeenAnimation(
       duration: const Duration(milliseconds: 1600),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, _) => SizedBox(
+      builder: (context, v) => SizedBox(
         height: 60,
         width: double.infinity,
-        child: CustomPaint(painter: _SparkPainter(analytics.daily.map((d) => d.total).toList(), t)),
+        child: CustomPaint(painter: _SparkPainter(totals, v)),
       ),
     );
   }
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.daily, this.t);
+  _SparkPainter(this.daily, this.v);
   final List<double> daily;
-  final double t;
+  final double v; // 0..1 over 1.6 s
 
   @override
   void paint(Canvas canvas, Size size) {
     var c = 0.0;
-    final cum = daily.map((v) => c += v).toList();
+    final cum = daily.map((d) => c += d).toList();
     final max = cum.isEmpty || cum.last == 0 ? 1.0 : cum.last;
     final n = cum.length;
     final pts = [
@@ -80,6 +79,8 @@ class _SparkPainter extends CustomPainter {
     ];
     if (pts.length < 2) return;
     final line = _smooth(pts);
+    // the area fades in after 0.6 s over 1 s (`.fadein`), the line draws over 1.6 s (`.draw`)
+    final areaT = Curves.ease.transform(((v * 1600 - 600) / 1000).clamp(0.0, 1.0));
     final fill = Path.from(line)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
@@ -90,11 +91,11 @@ class _SparkPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white.withValues(alpha: 0.22 * t), Colors.white.withValues(alpha: 0)],
+          colors: [Colors.white.withValues(alpha: 0.22 * areaT), Colors.white.withValues(alpha: 0)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
-      _partial(line, t),
+      _partial(line, kEase.transform(v)),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
@@ -105,11 +106,74 @@ class _SparkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SparkPainter old) => old.t != t || old.daily != daily;
+  bool shouldRepaint(covariant _SparkPainter old) => old.v != v || old.daily != daily;
 }
 
-// ───────────────────────── segmented category bar ─────────────────────────
+// ───────────────────────── split / segmented bars ─────────────────────────
 
+/// Row of bars separated by 3 px gaps whose widths grow from 0 when scrolled into view.
+class _GrowingSegments extends StatelessWidget {
+  const _GrowingSegments({required this.shares, required this.colors, required this.height, required this.delayMs, required this.durationMs});
+  final List<double> shares; // each 0..1, summing to ~1
+  final List<Color> colors;
+  final double height;
+  final int delayMs;
+  final int durationMs;
+
+  @override
+  Widget build(BuildContext context) {
+    return SeenAnimation(
+      duration: Duration(milliseconds: delayMs + durationMs),
+      builder: (context, v) {
+        final t = kEase.transform(((v * (delayMs + durationMs) - delayMs) / durationMs).clamp(0.0, 1.0));
+        return SizedBox(
+          height: height,
+          child: LayoutBuilder(
+            builder: (context, cons) {
+              final w = cons.maxWidth.isFinite ? cons.maxWidth : 300.0;
+              final n = shares.length;
+              final avail = w - 3.0 * (n - 1);
+              return Row(
+                children: [
+                  for (var i = 0; i < n; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Container(width: math.max(0.0, avail * shares[i] * t), height: height, decoration: BoxDecoration(color: colors[i], borderRadius: BorderRadius.circular(99))),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The hero's fixed / flexible split (grows after 0.3 s over 1.1 s).
+class SplitBar extends StatelessWidget {
+  const SplitBar({super.key, required this.fixed, required this.flex});
+  final double fixed;
+  final double flex;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = fixed + flex;
+    if (total <= 0) return const SizedBox(height: 6);
+    final shares = <double>[];
+    final colors = <Color>[];
+    if (fixed > 0) {
+      shares.add(fixed / total);
+      colors.add(Colors.white.withValues(alpha: 0.32));
+    }
+    if (flex > 0) {
+      shares.add(flex / total);
+      colors.add(AppColors.green2);
+    }
+    return _GrowingSegments(shares: shares, colors: colors, height: 6, delayMs: 300, durationMs: 1100);
+  }
+}
+
+/// The category bar (grows over 1 s).
 class SegmentBar extends StatelessWidget {
   const SegmentBar({super.key, required this.items});
   final List<({Color color, double value})> items;
@@ -118,39 +182,7 @@ class SegmentBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = items.fold<double>(0, (s, e) => s + e.value);
     if (total <= 0) return const SizedBox(height: 8);
-    return SizedBox(
-      height: 8,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 1000),
-        curve: Curves.easeOutCubic,
-        builder: (context, t, _) => ClipRect(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: t,
-            child: LayoutBuilder(
-              builder: (context, cons) {
-                final w = cons.maxWidth.isFinite ? cons.maxWidth : 300.0;
-                return SizedBox(
-                  width: w / (t == 0 ? 1 : t),
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 3),
-                        Flexible(
-                          flex: math.max(1, (items[i].value / total * 10000).round()),
-                          child: Container(decoration: BoxDecoration(color: items[i].color, borderRadius: BorderRadius.circular(99))),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
+    return _GrowingSegments(shares: [for (final e in items) e.value / total], colors: [for (final e in items) e.color], height: 8, delayMs: 0, durationMs: 1000);
   }
 }
 
@@ -166,9 +198,8 @@ class DailyChart extends StatefulWidget {
   State<DailyChart> createState() => _DailyChartState();
 }
 
-class _DailyChartState extends State<DailyChart> with SingleTickerProviderStateMixin {
+class _DailyChartState extends State<DailyChart> {
   static const double _w = 340, _h = 170, _pl = 6, _pr = 6;
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..forward();
   late int _sel = _defaultSel();
 
   List<DayStat> get _days => widget.analytics.daily;
@@ -191,16 +222,7 @@ class _DailyChartState extends State<DailyChart> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(covariant DailyChart old) {
     super.didUpdateWidget(old);
-    if (old.cumulative != widget.cumulative || old.analytics != widget.analytics) {
-      _sel = _defaultSel();
-      _c.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
+    if (old.cumulative != widget.cumulative || old.analytics != widget.analytics) _sel = _defaultSel();
   }
 
   void _pick(double dx, double width) {
@@ -216,10 +238,16 @@ class _DailyChartState extends State<DailyChart> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final d = _days[_sel.clamp(0, _days.length - 1)];
-    final value = widget.cumulative ? _cum[_sel.clamp(0, _days.length - 1)] : d.flex;
+    final n = _days.length;
+    final sel = _sel.clamp(0, n - 1);
+    final cum = _cum;
+    final d = _days[sel];
+    final value = widget.cumulative ? cum[sel] : d.flex;
     final caption = '${dayLabel(d.date)} · ${d.count} purchase${d.count == 1 ? '' : 's'}'
         '${widget.cumulative ? ' · running total' : ''}${d.count == 0 ? ' · no-spend day' : ''}';
+    // bars: 0.8 s each, staggered 14 ms apart; cumulative line: 1.6 s
+    final totalMs = widget.cumulative ? 1600 : 800 + n * 14;
+    final avg = widget.analytics.flexTotal / n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -229,21 +257,22 @@ class _DailyChartState extends State<DailyChart> with SingleTickerProviderStateM
             final width = cons.maxWidth;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapDown: (d) => _pick(d.localPosition.dx, width),
-              onHorizontalDragStart: (d) => _pick(d.localPosition.dx, width),
-              onHorizontalDragUpdate: (d) => _pick(d.localPosition.dx, width),
-              child: AnimatedBuilder(
-                animation: _c,
-                builder: (context, _) => CustomPaint(
+              onTapDown: (e) => _pick(e.localPosition.dx, width),
+              onHorizontalDragStart: (e) => _pick(e.localPosition.dx, width),
+              onHorizontalDragUpdate: (e) => _pick(e.localPosition.dx, width),
+              child: SeenAnimation(
+                duration: Duration(milliseconds: totalMs),
+                restart: widget.cumulative,
+                builder: (context, v) => CustomPaint(
                   size: Size(width, width * _h / _w),
                   painter: _DailyPainter(
                     days: _days,
                     cumulative: widget.cumulative,
-                    cum: _cum,
-                    t: Curves.easeOutCubic.transform(_c.value),
-                    selected: _sel,
-                    avgLabel: 'avg ${widget.money(widget.analytics.flexTotal / _days.length)}',
-                    avg: widget.analytics.flexTotal / _days.length,
+                    cum: cum,
+                    ms: v * totalMs,
+                    selected: sel,
+                    avg: avg,
+                    avgLabel: 'avg ${widget.money(avg)}',
                   ),
                 ),
               ),
@@ -256,11 +285,11 @@ class _DailyChartState extends State<DailyChart> with SingleTickerProviderStateM
 }
 
 class _DailyPainter extends CustomPainter {
-  _DailyPainter({required this.days, required this.cumulative, required this.cum, required this.t, required this.selected, required this.avg, required this.avgLabel});
+  _DailyPainter({required this.days, required this.cumulative, required this.cum, required this.ms, required this.selected, required this.avg, required this.avgLabel});
   final List<DayStat> days;
   final bool cumulative;
   final List<double> cum;
-  final double t;
+  final double ms; // elapsed animation time
   final int selected;
   final double avg;
   final String avgLabel;
@@ -282,9 +311,11 @@ class _DailyPainter extends CustomPainter {
     if (!cumulative) {
       for (var i = 0; i < n; i++) {
         final d = days[i];
-        final full = math.max(0.0, H - pb - y(d.flex));
-        final h = full * t;
         if (d.flex > 0) {
+          // each bar grows from the baseline (scaleY 0 → 1 over 0.8 s, 14 ms apart)
+          final p = kEase.transform(((ms - i * 14) / 800).clamp(0.0, 1.0));
+          final full = math.max(0.0, H - pb - y(d.flex));
+          final h = full * p;
           canvas.drawRRect(
             RRect.fromRectAndRadius(Rect.fromLTWH(x(i) + 1, H - pb - h, math.max(2, bw - 2.5), h), Radius.circular(math.min(4, bw / 2.4))),
             Paint()..color = i == selected ? AppColors.green : AppColors.ink,
@@ -302,10 +333,11 @@ class _DailyPainter extends CustomPainter {
       for (var dx = pl; dx < W - pr; dx += 8) {
         canvas.drawLine(Offset(dx, ay), Offset(math.min(dx + 4, W - pr), ay), dash);
       }
-      _text(canvas, avgLabel, Offset(W - pr, ay - 2), align: TextAlign.right, color: const Color(0xFFB45309));
+      _text(canvas, avgLabel, Offset(W - pr, ay - 2), align: TextAlign.right, color: const Color(0xFFB45309), weight: FontWeight.w500);
     } else {
       final pts = [for (var i = 0; i < n; i++) Offset(x(i) + bw / 2, y(cum[i]))];
       final line = _smooth(pts);
+      final areaT = Curves.ease.transform(((ms - 600) / 1000).clamp(0.0, 1.0));
       final area = Path.from(line)
         ..lineTo(pts.last.dx, H - pb)
         ..lineTo(pts.first.dx, H - pb)
@@ -316,11 +348,11 @@ class _DailyPainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [AppColors.ink.withValues(alpha: 0.16 * t), AppColors.ink.withValues(alpha: 0)],
+            colors: [AppColors.ink.withValues(alpha: 0.16 * areaT), AppColors.ink.withValues(alpha: 0)],
           ).createShader(Rect.fromLTWH(0, pt, W, H - pt - pb)),
       );
       canvas.drawPath(
-        _partial(line, t),
+        _partial(line, kEase.transform((ms / 1600).clamp(0.0, 1.0))),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.5
@@ -331,7 +363,7 @@ class _DailyPainter extends CustomPainter {
     }
 
     for (final i in [0, 7, 14, 21, 28]) {
-      if (i < n) _text(canvas, shortDay(days[i].date), Offset(x(i) + bw / 2, H - 2), size: 10);
+      if (i < n) _text(canvas, shortDay(days[i].date), Offset(x(i) + bw / 2, H - 2), size: 10, weight: FontWeight.w500);
     }
     // scrub cursor
     final cx = x(selected) + bw / 2;
@@ -339,7 +371,7 @@ class _DailyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DailyPainter old) => old.t != t || old.selected != selected || old.cumulative != cumulative || old.days != days;
+  bool shouldRepaint(covariant _DailyPainter old) => old.ms != ms || old.selected != selected || old.cumulative != cumulative || old.days != days;
 }
 
 // ───────────────────────── 24-hour spending clock ─────────────────────────
@@ -353,15 +385,8 @@ class SpendingClock extends StatefulWidget {
   State<SpendingClock> createState() => _SpendingClockState();
 }
 
-class _SpendingClockState extends State<SpendingClock> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1750))..forward();
+class _SpendingClockState extends State<SpendingClock> {
   late int _hour = widget.analytics.highlights.peakHour;
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
 
   void _pick(Offset p, double size) {
     final x = p.dx - size / 2, y = p.dy - size / 2;
@@ -380,7 +405,7 @@ class _SpendingClockState extends State<SpendingClock> with SingleTickerProvider
     return Center(
       child: LayoutBuilder(
         builder: (context, cons) {
-          final size = math.min(cons.maxWidth, 320.0);
+          final size = math.min(cons.maxWidth, 300.0);
           final v = a.hourTotals[_hour];
           final n = a.hourCounts[_hour];
           return GestureDetector(
@@ -393,20 +418,23 @@ class _SpendingClockState extends State<SpendingClock> with SingleTickerProvider
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  AnimatedBuilder(
-                    animation: _c,
-                    builder: (context, _) => CustomPaint(
+                  SeenAnimation(
+                    threshold: 0.3,
+                    duration: const Duration(milliseconds: 1750),
+                    builder: (context, t) => CustomPaint(
                       size: Size.square(size),
-                      painter: _ClockPainter(a.hourTotals, a.highlights.peakHour, _hour, _c.value),
+                      painter: _ClockPainter(a.hourTotals, a.highlights.peakHour, _hour, t),
                     ),
                   ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(hourLabel(_hour), style: serif(30, letterSpacing: -0.5)),
-                      const SizedBox(height: 2),
-                      Text('${widget.money(v)} · $n buy${n == 1 ? '' : 's'}', style: sans(12, color: AppColors.mute)),
-                    ],
+                  IgnorePointer(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(hourLabel(_hour), style: serif(34, height: 1.0)),
+                        const SizedBox(height: 3),
+                        Text('${widget.money(v)} · $n buy${n == 1 ? '' : 's'}', style: sans(11, color: AppColors.mute)),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -484,9 +512,10 @@ class Heatmap extends StatefulWidget {
 }
 
 class _HeatmapState extends State<Heatmap> {
-  late ({int d, int h, double v}) _sel = _best();
+  late ({int d, int h, double v}) _best = _computeBest();
+  late ({int d, int h, double v}) _sel = _best;
 
-  ({int d, int h, double v}) _best() {
+  ({int d, int h, double v}) _computeBest() {
     var b = (d: 0, h: 0, v: 0.0);
     final hm = widget.analytics.heatmap;
     for (var d = 0; d < hm.length; d++) {
@@ -497,12 +526,16 @@ class _HeatmapState extends State<Heatmap> {
     return b;
   }
 
+  // cells pop in (scale .4 → 1, fade) 14 ms apart, 0.5 s each
+  static const double _cellMs = 500;
+  static const double _maxDelay = (6 + 11) * 14.0;
+
   @override
   Widget build(BuildContext context) {
     final hm = widget.analytics.heatmap;
     final hmax = hm.expand((r) => r).fold<double>(0, math.max);
     final mx = hmax == 0 ? 1.0 : hmax;
-    final isBest = _sel.v == _best().v && _sel.d == _best().d && _sel.h == _best().h;
+    final isBest = _sel.d == _best.d && _sel.h == _best.h;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -510,51 +543,70 @@ class _HeatmapState extends State<Heatmap> {
           value: widget.money(_sel.v),
           caption: '${isBest ? 'Hottest slot: ' : ''}${kDaysLong[_sel.d]}s around ${hourLabel(_sel.h)}',
         ),
-        LayoutBuilder(
-          builder: (context, cons) {
-            const label = 28.0, gap = 2.0;
-            final cell = (cons.maxWidth - label - gap * 23) / 24;
-            return Column(
-              children: [
-                for (var d = 0; d < 7; d++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: gap),
-                    child: Row(
-                      children: [
-                        SizedBox(width: label, child: Text(kDays[d], style: sans(10, color: AppColors.mute))),
-                        for (var h = 0; h < 24; h++) ...[
-                          if (h > 0) const SizedBox(width: gap),
-                          GestureDetector(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _sel = (d: d, h: h, v: hm[d][h]));
-                            },
-                            child: Container(
-                              width: cell,
-                              height: cell,
-                              decoration: BoxDecoration(
-                                color: hm[d][h] > 0 ? AppColors.ink.withValues(alpha: 0.07 + math.sqrt(hm[d][h] / mx) * 0.93) : AppColors.soft,
-                                borderRadius: BorderRadius.circular(3),
-                                border: (_sel.d == d && _sel.h == h) ? Border.all(color: AppColors.green, width: 2) : null,
-                              ),
-                            ),
-                          ),
+        SeenAnimation(
+          duration: const Duration(milliseconds: 500 + 238),
+          builder: (context, v) {
+            final ms = v * (_cellMs + _maxDelay);
+            return LayoutBuilder(
+              builder: (context, cons) {
+                const label = 28.0, gap = 2.0;
+                final cell = (cons.maxWidth - label - gap * 24) / 24;
+                return Column(
+                  children: [
+                    for (var d = 0; d < 7; d++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: gap),
+                        child: Row(
+                          children: [
+                            SizedBox(width: label, child: Text(kDays[d], style: sans(10, color: AppColors.mute))),
+                            for (var h = 0; h < 24; h++) ...[
+                              if (h > 0) const SizedBox(width: gap),
+                              _cell(d, h, hm[d][h], mx, cell, ms),
+                            ],
+                          ],
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: label),
+                      child: Row(
+                        children: [
+                          for (final s in ['12a', '6a', '12p', '6p']) Expanded(child: Text(s, style: sans(10, color: AppColors.mute))),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, left: label),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [for (final s in ['12a', '6a', '12p', '6p']) Text(s, style: sans(10, color: AppColors.mute)), const SizedBox(width: 1)],
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             );
           },
         ),
       ],
+    );
+  }
+
+  Widget _cell(int d, int h, double value, double mx, double size, double ms) {
+    final p = kEase.transform(((ms - (d + h ~/ 2) * 14) / _cellMs).clamp(0.0, 1.0));
+    final selected = _sel.d == d && _sel.h == h;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _sel = (d: d, h: h, v: value));
+      },
+      child: Opacity(
+        opacity: p,
+        child: Transform.scale(
+          scale: 0.4 + 0.6 * p,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: value > 0 ? AppColors.ink.withValues(alpha: 0.07 + math.sqrt(value / mx) * 0.93) : AppColors.soft,
+              borderRadius: BorderRadius.circular(3),
+              border: selected ? Border.all(color: AppColors.green, width: 2) : null,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -569,34 +621,36 @@ class WeekdayBars extends StatelessWidget {
   Widget build(BuildContext context) {
     final mx = totals.fold<double>(0, math.max);
     final max = mx == 0 ? 1.0 : mx;
-    return SizedBox(
-      height: 140,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var k = 0; k < totals.length; k++)
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(kfmt(totals[k]), style: sans(10, color: totals[k] == mx ? AppColors.ink : const Color(0xFF85858C), weight: totals[k] == mx ? FontWeight.w700 : FontWeight.w400)),
-                  const SizedBox(height: 4),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0, end: totals[k] / max * 86),
-                    duration: Duration(milliseconds: 800 + k * 60),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, h, _) => Container(
-                      width: 34,
-                      height: math.max(2, h),
-                      decoration: BoxDecoration(color: totals[k] == mx ? AppColors.ink : const Color(0xFFD9D9DD), borderRadius: BorderRadius.circular(9)),
+    return InView(
+      builder: (context, seen) => SizedBox(
+        height: 140,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var k = 0; k < totals.length; k++)
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(kfmt(totals[k]), style: sans(10, color: totals[k] == mx ? AppColors.ink : AppColors.mute, weight: totals[k] == mx ? FontWeight.w700 : FontWeight.w400)),
+                    const SizedBox(height: 4),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: seen ? totals[k] / max * 86 : 0),
+                      duration: Duration(milliseconds: 800 + k * 60),
+                      curve: kEase,
+                      builder: (context, h, _) => Container(
+                        width: 34,
+                        height: math.max(2, h),
+                        decoration: BoxDecoration(color: totals[k] == mx ? AppColors.ink : const Color(0xFFD9D9DD), borderRadius: BorderRadius.circular(9)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(kDays[k], style: sans(10, color: totals[k] == mx ? AppColors.ink : AppColors.mute, weight: totals[k] == mx ? FontWeight.w700 : FontWeight.w400)),
-                ],
+                    const SizedBox(height: 6),
+                    Text(kDays[k], style: sans(10, color: totals[k] == mx ? AppColors.ink : AppColors.mute, weight: totals[k] == mx ? FontWeight.w700 : FontWeight.w400)),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

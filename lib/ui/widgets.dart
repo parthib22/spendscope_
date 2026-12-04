@@ -5,35 +5,264 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Fades + slides its child in shortly after it is first built (the "reveal on scroll" effect).
+/// The original UI's easing curve: cubic-bezier(.2,.8,.2,1).
+const Curve kEase = Cubic(0.2, 0.8, 0.2, 1);
+
+/// 1 - 2^(-10x): the count-up easing used by the original UI.
+class ExpoOut extends Curve {
+  const ExpoOut();
+  @override
+  double transformInternal(double t) => t >= 1 ? 1 : 1 - math.pow(2, -10 * t).toDouble();
+}
+
+/// Tells descendants whether their tab is the visible one, so "reveal on scroll" animations
+/// do not run while a tab is hidden inside the IndexedStack.
+class TabScope extends InheritedWidget {
+  const TabScope({super.key, required this.active, required super.child});
+  final bool active;
+
+  static bool isActive(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TabScope>()?.active ?? true;
+
+  @override
+  bool updateShouldNotify(TabScope old) => old.active != active;
+}
+
+/// Runs the tab-switch animation (fade + 12px rise, 0.45 s) every time the tab becomes visible.
+class TabEnter extends StatefulWidget {
+  const TabEnter({super.key, required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  State<TabEnter> createState() => _TabEnterState();
+}
+
+class _TabEnterState extends State<TabEnter> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 450), value: widget.active ? 0 : 1);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _c.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant TabEnter old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TabScope(
+      active: widget.active,
+      child: AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (context, child) {
+          final t = kEase.transform(_c.value);
+          return Opacity(opacity: t, child: Transform.translate(offset: Offset(0, (1 - t) * 12), child: child));
+        },
+      ),
+    );
+  }
+}
+
+/// Calls [builder] with `seen == true` (and keeps it true) once at least [threshold] of this widget
+/// is inside the nearest vertical scrollable, like the original IntersectionObserver (threshold 0.12).
+/// Outside a scrollable it is "seen" right after the first frame.
+class InView extends StatefulWidget {
+  const InView({super.key, required this.builder, this.threshold = 0.12});
+  final Widget Function(BuildContext context, bool seen) builder;
+  final double threshold;
+
+  @override
+  State<InView> createState() => _InViewState();
+}
+
+class _InViewState extends State<InView> {
+  bool _seen = false;
+  bool _active = true;
+  ScrollPosition? _pos;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _active = TabScope.isActive(context);
+    final p = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (p != _pos) {
+      _pos?.removeListener(_schedule);
+      _pos = p;
+      _pos?.addListener(_schedule);
+    }
+    _schedule();
+  }
+
+  @override
+  void dispose() {
+    _pos?.removeListener(_schedule);
+    super.dispose();
+  }
+
+  bool _pending = false;
+
+  // Always check after the frame, never in the middle of layout/scroll notifications.
+  void _schedule() {
+    if (_seen || _pending) return;
+    _pending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pending = false;
+      _check();
+    });
+  }
+
+  void _mark() {
+    _seen = true;
+    _pos?.removeListener(_schedule);
+    if (mounted) setState(() {});
+  }
+
+  void _check() {
+    if (!mounted || _seen || !_active) return;
+    final ro = context.findRenderObject();
+    if (ro is! RenderBox || !ro.attached || !ro.hasSize) return;
+    final scrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
+    if (scrollable == null) {
+      _mark();
+      return;
+    }
+    final vp = scrollable.context.findRenderObject();
+    if (vp is! RenderBox || !vp.attached || !vp.hasSize) return;
+    final top = ro.localToGlobal(Offset.zero, ancestor: vp).dy;
+    final h = ro.size.height;
+    final vh = vp.size.height;
+    final visible = math.min(top + h, vh) - math.max(top, 0.0);
+    if (visible <= 0) return;
+    if (visible >= h * widget.threshold || visible >= vh * 0.5) _mark();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _seen);
+}
+
+/// An animation (0 → 1 over [duration]) that starts the first time the widget scrolls into view.
+/// Change [restart] to replay it (e.g. when a chart switches mode).
+class SeenAnimation extends StatefulWidget {
+  const SeenAnimation({super.key, required this.duration, required this.builder, this.threshold = 0.12, this.restart});
+  final Duration duration;
+  final Widget Function(BuildContext context, double value) builder;
+  final double threshold;
+  final Object? restart;
+
+  @override
+  State<SeenAnimation> createState() => _SeenAnimationState();
+}
+
+class _SeenAnimationState extends State<SeenAnimation> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
+  bool _started = false;
+
+  @override
+  void didUpdateWidget(covariant SeenAnimation old) {
+    super.didUpdateWidget(old);
+    _c.duration = widget.duration;
+    if (old.restart != widget.restart && _started) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InView(
+      threshold: widget.threshold,
+      builder: (context, seen) {
+        if (seen && !_started) {
+          _started = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _c.forward(from: 0);
+          });
+        }
+        return AnimatedBuilder(animation: _c, builder: (context, _) => widget.builder(context, _c.value));
+      },
+    );
+  }
+}
+
+/// Fades + rises into place when it scrolls into view. Stagger with [index] (60 ms each), like `.rv`.
 class Reveal extends StatefulWidget {
-  const Reveal({super.key, required this.child, this.index = 0, this.delayMs, this.dy = 0.05, this.durationMs = 700});
+  const Reveal({super.key, required this.child, this.index = 0, this.delayMs, this.offset = 16, this.durationMs = 550});
   final Widget child;
   final int index;
   final int? delayMs;
-  final double dy;
+  final double offset;
   final int durationMs;
 
   @override
   State<Reveal> createState() => _RevealState();
 }
 
-class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.durationMs));
-  late final Animation<double> _curve = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-  Timer? _t;
-
+class _RevealState extends State<Reveal> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
 
   @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return InView(
+      builder: (context, seen) => _RevealBox(
+        seen: seen,
+        delayMs: widget.delayMs ?? 60 * widget.index,
+        offset: widget.offset,
+        durationMs: widget.durationMs,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _RevealBox extends StatefulWidget {
+  const _RevealBox({required this.seen, required this.delayMs, required this.offset, required this.durationMs, required this.child});
+  final bool seen;
+  final int delayMs;
+  final double offset;
+  final int durationMs;
+  final Widget child;
+
+  @override
+  State<_RevealBox> createState() => _RevealBoxState();
+}
+
+class _RevealBoxState extends State<_RevealBox> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.durationMs));
+  Timer? _t;
+
+  @override
   void initState() {
     super.initState();
-    final ms = widget.delayMs ?? 55 * widget.index;
-    if (ms <= 0) {
+    if (widget.seen) _start();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RevealBox old) {
+    super.didUpdateWidget(old);
+    if (widget.seen && !old.seen) _start();
+  }
+
+  void _start() {
+    if (widget.delayMs <= 0) {
       _c.forward();
     } else {
-      _t = Timer(Duration(milliseconds: ms), () {
+      _t = Timer(Duration(milliseconds: widget.delayMs), () {
         if (mounted) _c.forward();
       });
     }
@@ -48,13 +277,13 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin, Au
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-    return FadeTransition(
-      opacity: _curve,
-      child: SlideTransition(
-        position: Tween<Offset>(begin: Offset(0, widget.dy), end: Offset.zero).animate(_curve),
-        child: widget.child,
-      ),
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final t = kEase.transform(_c.value);
+        return Opacity(opacity: t, child: Transform.translate(offset: Offset(0, (1 - t) * widget.offset), child: child));
+      },
     );
   }
 }
@@ -118,7 +347,7 @@ class Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Text(text.toUpperCase(), style: sans(11, color: color, weight: FontWeight.w600, letterSpacing: 1.1));
+      Text(text.toUpperCase(), style: sans(11, color: color, weight: FontWeight.w600, letterSpacing: 0.9, height: 1.2));
 }
 
 class PageTitle extends StatelessWidget {
@@ -130,7 +359,7 @@ class PageTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, 6, 4, sub == null ? 14 : 18),
+      padding: EdgeInsets.fromLTRB(4, 6, 4, sub == null ? 4 : 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -215,7 +444,7 @@ class CircleIconButton extends StatelessWidget {
   }
 }
 
-/// Number that counts up from zero (or its previous value) when it appears.
+/// Number that counts up from zero when it scrolls into view (same easing as the original).
 class CountUpText extends StatelessWidget {
   const CountUpText({super.key, required this.value, required this.style, required this.format, this.durationMs = 1400});
   final double value;
@@ -225,17 +454,19 @@ class CountUpText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: value),
-      duration: Duration(milliseconds: durationMs),
-      curve: Curves.easeOutExpo,
-      builder: (context, v, _) => Text(format(v), style: style),
+    return InView(
+      builder: (context, seen) => TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: seen ? value : 0),
+        duration: Duration(milliseconds: durationMs),
+        curve: const ExpoOut(),
+        builder: (context, v, _) => Text(format(v), style: style),
+      ),
     );
   }
 }
 
-/// A horizontal bar that grows to [fraction] of its parent's width.
-class GrowBar extends StatefulWidget {
+/// A horizontal bar that expands to [fraction] of its parent's width when it scrolls into view.
+class GrowBar extends StatelessWidget {
   const GrowBar({super.key, required this.fraction, required this.color, this.height = 4, this.delayMs = 0});
   final double fraction;
   final Color color;
@@ -243,17 +474,41 @@ class GrowBar extends StatefulWidget {
   final int delayMs;
 
   @override
-  State<GrowBar> createState() => _GrowBarState();
+  Widget build(BuildContext context) {
+    return InView(builder: (context, seen) => _GrowBarBody(seen: seen, fraction: fraction, color: color, height: height, delayMs: delayMs));
+  }
 }
 
-class _GrowBarState extends State<GrowBar> {
+class _GrowBarBody extends StatefulWidget {
+  const _GrowBarBody({required this.seen, required this.fraction, required this.color, required this.height, required this.delayMs});
+  final bool seen;
+  final double fraction;
+  final Color color;
+  final double height;
+  final int delayMs;
+
+  @override
+  State<_GrowBarBody> createState() => _GrowBarBodyState();
+}
+
+class _GrowBarBodyState extends State<_GrowBarBody> {
   bool _go = false;
   Timer? _t;
 
   @override
   void initState() {
     super.initState();
-    _t = Timer(Duration(milliseconds: 80 + widget.delayMs), () {
+    if (widget.seen) _arm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _GrowBarBody old) {
+    super.didUpdateWidget(old);
+    if (widget.seen && !old.seen) _arm();
+  }
+
+  void _arm() {
+    _t = Timer(Duration(milliseconds: 40 + widget.delayMs), () {
       if (mounted) setState(() => _go = true);
     });
   }
@@ -271,7 +526,7 @@ class _GrowBarState extends State<GrowBar> {
       height: widget.height,
       child: AnimatedFractionallySizedBox(
         duration: const Duration(milliseconds: 1000),
-        curve: Curves.easeOutCubic,
+        curve: kEase,
         alignment: Alignment.centerLeft,
         widthFactor: _go ? f : 0,
         heightFactor: 1,
@@ -355,7 +610,7 @@ class Chip2 extends StatelessWidget {
   }
 }
 
-/// The big money/value readout used above interactive charts.
+/// The big value readout used above interactive charts (value on top, caption below).
 class Readout extends StatelessWidget {
   const Readout({super.key, required this.value, required this.caption});
   final String value;
@@ -363,14 +618,16 @@ class Readout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 10,
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      margin: const EdgeInsets.only(bottom: 6),
+      alignment: Alignment.topLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(value, style: serif(30, letterSpacing: -0.5)),
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(caption, style: sans(12.5, color: AppColors.mute))),
+          Text(value, style: serif(32, letterSpacing: -0.6, height: 1.1)),
+          Text(caption, style: sans(12, color: AppColors.mute, height: 1.3)),
         ],
       ),
     );

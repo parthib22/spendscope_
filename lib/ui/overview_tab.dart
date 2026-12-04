@@ -43,54 +43,56 @@ class OverviewTab extends StatelessWidget {
         Reveal(
           index: i++,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(28)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Eyebrow('Total spent · ${a.period.days} days', color: Colors.white.withValues(alpha: 0.55)),
-                const SizedBox(height: 8),
-                CountUpText(value: a.total, format: (v) => money(v), durationMs: 1400, style: serif(60, color: Colors.white, letterSpacing: -1.5)),
-                const SizedBox(height: 6),
-                Text('${fmtInt(a.count)} transactions · ${money(a.avgPerDay)} a day', style: sans(13, color: Colors.white.withValues(alpha: 0.6))),
-                const SizedBox(height: 14),
-                Sparkline(analytics: a),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    if (a.fixedTotal > 0) Expanded(flex: math.max(1, fixedPct.round()), child: Container(height: 6, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.32), borderRadius: BorderRadius.circular(99)))),
-                    if (a.fixedTotal > 0 && a.flexTotal > 0) const SizedBox(width: 3),
-                    if (a.flexTotal > 0) Expanded(flex: math.max(1, 100 - fixedPct.round()), child: Container(height: 6, decoration: BoxDecoration(color: AppColors.green2, borderRadius: BorderRadius.circular(99)))),
-                  ],
-                ),
-                const SizedBox(height: 9),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _legend('Fixed', money(a.fixedTotal)),
-                    _legend('Flexible', money(a.flexTotal)),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Tappable(
-                  scale: 0.98,
-                  onTap: () => openStory(context),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.ink),
-                        const SizedBox(width: 7),
-                        Text('Play your month', style: sans(14.5, weight: FontWeight.w600)),
-                      ],
-                    ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: CustomPaint(
+                painter: const _HeroStripes(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Eyebrow('Total spent · ${a.period.days} days', color: Colors.white.withValues(alpha: 0.55)),
+                      const SizedBox(height: 8),
+                      CountUpText(value: a.total, format: (v) => money(v), durationMs: 1400, style: serif(68, color: Colors.white, letterSpacing: -1.5, height: 1.0)),
+                      const SizedBox(height: 6),
+                      Text('${fmtInt(a.count)} transactions · ${money(a.avgPerDay)} a day', style: sans(13, color: Colors.white.withValues(alpha: 0.6))),
+                      const SizedBox(height: 14),
+                      Sparkline(analytics: a),
+                      const SizedBox(height: 14),
+                      SplitBar(fixed: a.fixedTotal, flex: a.flexTotal),
+                      const SizedBox(height: 9),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _legend('Fixed', money(a.fixedTotal)),
+                          _legend('Flexible', money(a.flexTotal)),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Tappable(
+                        scale: 0.98,
+                        onTap: () => openStory(context),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(width: 13, height: 13, child: CustomPaint(painter: _PlayTriangle())),
+                              const SizedBox(width: 9),
+                              Text('Play your month', style: sans(15, weight: FontWeight.w600, height: 1.2)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -162,12 +164,12 @@ class OverviewTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text('${money(catTotal)} across $catCount purchases', style: sans(12.5, color: AppColors.mute)),
                 const SizedBox(height: 14),
                 SegmentBar(key: ValueKey(s.includeRent), items: [for (final c in catList) (color: colorOf(c.name), value: c.total)]),
                 const SizedBox(height: 16),
-                for (var k = 0; k < math.min(8, catList.length); k++) _CategoryRow(stat: catList[k], total: catTotal, max: catMax, index: k, money: money, first: k == 0),
+                for (var k = 0; k < math.min(8, catList.length); k++) _CategoryRow(key: ValueKey('${s.includeRent}-${catList[k].name}'), stat: catList[k], total: catTotal, max: catMax, index: k, money: money, first: k == 0),
               ],
             ),
           ),
@@ -181,7 +183,7 @@ class OverviewTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Day by day', style: serif(26, letterSpacing: -0.4, height: 1.1)),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text('Flexible spend, rent excluded · drag to scrub', style: sans(12.5, color: AppColors.mute)),
                 const SizedBox(height: 14),
                 Row(
@@ -206,30 +208,30 @@ class OverviewTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Top merchants', style: serif(26, letterSpacing: -0.4, height: 1.1)),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text('Where your money keeps going back to', style: sans(12.5, color: AppColors.mute)),
                 const SizedBox(height: 14),
                 for (var k = 0; k < topM.length; k++)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: EdgeInsets.only(bottom: k == topM.length - 1 ? 2 : 13),
                     child: Column(
                       children: [
                         Row(
                           children: [
                             Container(
-                              width: 20,
-                              height: 20,
+                              width: 22,
+                              height: 22,
                               alignment: Alignment.center,
-                              margin: const EdgeInsets.only(right: 9),
-                              decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(7)),
+                              margin: const EdgeInsets.only(right: 8),
+                              decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(8)),
                               child: Text('${k + 1}', style: sans(11, color: AppColors.mute, weight: FontWeight.w600)),
                             ),
-                            Expanded(child: Text(topM[k].name, overflow: TextOverflow.ellipsis, style: sans(14, weight: FontWeight.w600))),
-                            Text('${money(topM[k].total)} · ${topM[k].count}×', style: sans(13, color: AppColors.mute)),
+                            Expanded(child: Text(topM[k].name, overflow: TextOverflow.ellipsis, style: sans(13.5, weight: FontWeight.w600))),
+                            Text('${money(topM[k].total)} · ${topM[k].count}×', style: sans(13.5, color: AppColors.mute)),
                           ],
                         ),
-                        const SizedBox(height: 7),
-                        TrackBar(fraction: topM[k].total / maxM, color: colorOf(topM[k].category), height: 6, delayMs: k * 70),
+                        const SizedBox(height: 6),
+                        TrackBar(fraction: topM[k].total / maxM, color: colorOf(topM[k].category), height: 6, delayMs: k * 80),
                       ],
                     ),
                   ),
@@ -246,26 +248,27 @@ class OverviewTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Biggest purchases', style: serif(26, letterSpacing: -0.4, height: 1.1)),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text('Excluding rent', style: sans(12.5, color: AppColors.mute)),
                 const SizedBox(height: 12),
-                for (final e in topTx)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
+                for (var k = 0; k < topTx.length; k++)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(border: k == 0 ? null : const Border(top: BorderSide(color: AppColors.line))),
                     child: Row(
                       children: [
-                        CategoryIconBox(e.category),
+                        CategoryIconBox(topTx[k].category),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(e.merchant, overflow: TextOverflow.ellipsis, style: sans(14, weight: FontWeight.w600)),
-                              Text('${e.category} · ${shortDay(e.date)}, ${hourLabel(e.hour)}', style: sans(11.5, color: AppColors.mute)),
+                              Text(topTx[k].merchant, overflow: TextOverflow.ellipsis, style: sans(14, weight: FontWeight.w600)),
+                              Text('${topTx[k].category} · ${shortDay(topTx[k].date)}, ${hourLabel(topTx[k].hour)}', style: sans(11.5, color: AppColors.mute)),
                             ],
                           ),
                         ),
-                        Text(money(e.amount), style: sans(14, weight: FontWeight.w600)),
+                        Text(money(topTx[k].amount), style: sans(15, weight: FontWeight.w600)),
                       ],
                     ),
                   ),
@@ -333,7 +336,7 @@ class _MoneyTile extends StatelessWidget {
 }
 
 class _CategoryRow extends StatelessWidget {
-  const _CategoryRow({required this.stat, required this.total, required this.max, required this.index, required this.money, required this.first});
+  const _CategoryRow({super.key, required this.stat, required this.total, required this.max, required this.index, required this.money, required this.first});
   final CatStat stat;
   final double total;
   final double max;
@@ -379,4 +382,45 @@ class _CategoryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// The hero's faint diagonal texture: repeating-linear-gradient(135deg, white 2.8% 0 2px, transparent 2px 7px).
+class _HeroStripes extends CustomPainter {
+  const _HeroStripes();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.028)
+      ..strokeWidth = 2
+      ..isAntiAlias = true;
+    final root2 = math.sqrt2;
+    final maxC = size.width + size.height;
+    for (var k = 0; k * 7 * root2 < maxC + 14; k++) {
+      final c = (k * 7 + 1) * root2; // line x + y = c, i.e. a "/" stripe
+      canvas.drawLine(Offset(c, 0), Offset(0, c), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroStripes old) => false;
+}
+
+class _PlayTriangle extends CustomPainter {
+  const _PlayTriangle();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 24;
+    final path = Path()
+      ..moveTo(6 * k, 4 * k)
+      ..lineTo(20 * k, 12 * k)
+      ..lineTo(6 * k, 20 * k)
+      ..close();
+    canvas.drawPath(path, Paint()..color = AppColors.ink);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayTriangle old) => false;
 }

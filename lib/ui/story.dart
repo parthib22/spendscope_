@@ -159,11 +159,11 @@ class _StoryScreenState extends State<StoryScreen> with SingleTickerProviderStat
 
 // ───────────────────────── slides ─────────────────────────
 
-Widget _kicker(String t) => Reveal(delayMs: 100, dy: 0.3, child: Opacity(opacity: 0.65, child: Text(t.toUpperCase(), style: sans(12, weight: FontWeight.w600, letterSpacing: 1.6, color: null))));
+Widget _kicker(String t) => Reveal(delayMs: 100, offset: 30, child: Opacity(opacity: 0.65, child: Text(t.toUpperCase(), style: sans(12, weight: FontWeight.w600, letterSpacing: 1.6, color: null))));
 
 Widget _huge(String t, double size, {double ls = -3, Widget? override}) => Reveal(
       delayMs: 250,
-      dy: 0.3,
+      offset: 30,
       durationMs: 800,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -173,7 +173,7 @@ Widget _huge(String t, double size, {double ls = -3, Widget? override}) => Revea
 
 Widget _line(List<InlineSpan> spans) => Reveal(
       delayMs: 500,
-      dy: 0.3,
+      offset: 30,
       durationMs: 800,
       child: Padding(
         padding: const EdgeInsets.only(right: 24),
@@ -186,7 +186,7 @@ TextSpan _b(String s) => TextSpan(text: s, style: const TextStyle(fontWeight: Fo
 
 Widget _circle(Widget child) => Reveal(
       delayMs: 200,
-      dy: 0.2,
+      offset: 20,
       durationMs: 900,
       child: Container(
         width: 84,
@@ -249,11 +249,11 @@ List<_Slide> _buildSlides(AppState s) {
     builder: (_) => Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
       _kicker('The podium'),
       const SizedBox(height: 16),
-      Reveal(delayMs: 250, dy: 0.3, child: Text('Top merchant: ${topM.name}\n${money(topM.total)} · ${topM.count} orders', style: sans(24, weight: FontWeight.w800, height: 1.35, color: null))),
+      Reveal(delayMs: 250, offset: 30, child: Text('Top merchant: ${topM.name}\n${money(topM.total)} · ${topM.count} orders', style: sans(24, weight: FontWeight.w800, height: 1.35, color: null))),
       const SizedBox(height: 26),
       Reveal(
         delayMs: 700,
-        dy: 0.3,
+        offset: 30,
         child: Column(
           children: [
             for (final c in mm)
@@ -315,7 +315,7 @@ Widget _aiSlide(Insights? I, String Function(num) money) {
       if (sc > 0)
         Reveal(
           delayMs: 700,
-          dy: 0.3,
+          offset: 30,
           child: Padding(
             padding: const EdgeInsets.only(top: 26),
             child: Row(children: [

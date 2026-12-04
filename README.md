@@ -23,6 +23,12 @@ Columns `amount, comment, commit_time` (other common names are detected: `price`
 dates all work, including the "narrow no-break space" Android/Google exports put before AM/PM. The reader also copes with a BOM, UTF-16 files, `;` or tab separators and `a.m./p.m.`. Unreadable rows are skipped and reported, never fatal; if nothing can be read, the error message says why. `test/fixtures/spends_nov_2026.csv` is a real export used as a regression test. A sample is in
 `assets/data/sample.csv` (also available from the app's **Try with sample data** button).
 
+## Look and feel
+
+The UI follows the original app's exact metrics (colours, type sizes, spacing, easing). Cards fade and rise as they
+scroll into view, numbers count up, and progress bars, charts and the heatmap animate the first time they become
+visible. Tabs fade in when you switch to them.
+
 ## Build it (one click)
 
 | You are on | Do this | Result |

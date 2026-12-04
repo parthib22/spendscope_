@@ -147,11 +147,12 @@ class InsightsTab extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 0, end: sc / 100),
-                        duration: const Duration(milliseconds: 1400),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, v, _) => CustomPaint(size: const Size.square(104), painter: _RingPainter(v, scoreColor)),
+                      SeenAnimation(
+                        duration: const Duration(milliseconds: 1900),
+                        builder: (context, v) => CustomPaint(
+                          size: const Size.square(104),
+                          painter: _RingPainter(kEase.transform(((v * 1900 - 300) / 1600).clamp(0.0, 1.0)) * sc / 100, scoreColor),
+                        ),
                       ),
                       CountUpText(value: sc, format: (v) => '${v.round()}', style: serif(36, color: scoreColor)),
                     ],
@@ -229,7 +230,7 @@ class InsightsTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Suggested budget', style: serif(26, letterSpacing: -0.4, height: 1.1)),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text('Bar = this month · white marker = suggested', style: sans(12.5, color: AppColors.mute)),
                   const SizedBox(height: 14),
                   for (final b in I.budget)
@@ -280,7 +281,7 @@ class InsightsTab extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Fun facts', style: serif(26, letterSpacing: -0.4, height: 1.1)),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text('Swipe →', style: sans(12.5, color: AppColors.mute)),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -384,39 +385,24 @@ class _BudgetBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, cons) {
       final w = cons.maxWidth;
-      return SizedBox(
-        height: 8,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(child: Container(decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(99)))),
-            Positioned(left: 0, top: 0, bottom: 0, child: _AnimatedWidth(width: w * current.clamp(0.0, 1.0), child: Container(decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99))))),
-            Positioned(
-              left: (w * suggested.clamp(0.0, 1.0)) - 1.5,
-              top: -3,
-              bottom: -3,
-              child: Container(width: 3, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2), border: Border.all(color: AppColors.ink, width: 1))),
+      return SeenAnimation(
+        duration: const Duration(milliseconds: 1100),
+        builder: (context, v) {
+          final t = kEase.transform(v);
+          return SizedBox(
+            height: 6,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(child: Container(decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(99)))),
+                Positioned(left: 0, top: 0, bottom: 0, width: w * current.clamp(0.0, 1.0) * t, child: Container(decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)))),
+                Positioned(left: w * suggested.clamp(0.0, 1.0) * t - 1, top: -5, height: 16, width: 2, child: Container(decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(2)))),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       );
     });
-  }
-}
-
-class _AnimatedWidth extends StatelessWidget {
-  const _AnimatedWidth({required this.width, required this.child});
-  final double width;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: width),
-      duration: const Duration(milliseconds: 1000),
-      curve: Curves.easeOutCubic,
-      builder: (context, w, _) => SizedBox(width: w, child: child),
-    );
   }
 }
 
