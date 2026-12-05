@@ -394,7 +394,7 @@ class _BudgetBar extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned.fill(child: Container(decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(99)))),
+                Positioned.fill(child: Container(decoration: BoxDecoration(color: AppColors.track, borderRadius: BorderRadius.circular(99)))),
                 Positioned(left: 0, top: 0, bottom: 0, width: w * current.clamp(0.0, 1.0) * t, child: Container(decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(99)))),
                 Positioned(left: w * suggested.clamp(0.0, 1.0) * t - 1, top: -5, height: 16, width: 2, child: Container(decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(2)))),
               ],
@@ -418,7 +418,7 @@ class _RingPainter extends CustomPainter {
     final bg = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
-      ..color = AppColors.soft;
+      ..color = AppColors.track;
     final fg = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10

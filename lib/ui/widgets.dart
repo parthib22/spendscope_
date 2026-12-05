@@ -524,6 +524,7 @@ class _GrowBarBodyState extends State<_GrowBarBody> {
     final f = widget.fraction.isNaN ? 0.0 : widget.fraction.clamp(0.0, 1.0);
     return SizedBox(
       height: widget.height,
+      width: double.infinity,
       child: AnimatedFractionallySizedBox(
         duration: const Duration(milliseconds: 1000),
         curve: kEase,
@@ -536,9 +537,9 @@ class _GrowBarBodyState extends State<_GrowBarBody> {
   }
 }
 
-/// Track (soft background) + growing bar.
+/// A full-width grey track with the coloured fill growing from the LEFT edge.
 class TrackBar extends StatelessWidget {
-  const TrackBar({super.key, required this.fraction, required this.color, this.height = 4, this.delayMs = 0, this.track = AppColors.soft});
+  const TrackBar({super.key, required this.fraction, required this.color, this.height = 4, this.delayMs = 0, this.track = AppColors.track});
   final double fraction;
   final Color color;
   final double height;
@@ -547,9 +548,21 @@ class TrackBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The explicit full width matters: inside a centred Column the track used to shrink to the fill's
+    // width and sit in the middle of the row.
     return ClipRRect(
       borderRadius: BorderRadius.circular(99),
-      child: Container(color: track, child: GrowBar(fraction: fraction, color: color, height: height, delayMs: delayMs)),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: ColoredBox(
+          color: track,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: GrowBar(fraction: fraction, color: color, height: height, delayMs: delayMs),
+          ),
+        ),
+      ),
     );
   }
 }

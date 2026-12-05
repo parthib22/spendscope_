@@ -12,8 +12,32 @@ import 'widgets.dart';
 
 const EdgeInsets kTabPadding = EdgeInsets.fromLTRB(16, 6, 16, 120);
 
-class OverviewTab extends StatelessWidget {
+class OverviewTab extends StatefulWidget {
   const OverviewTab({super.key});
+
+  @override
+  State<OverviewTab> createState() => _OverviewTabState();
+}
+
+class _OverviewTabState extends State<OverviewTab> {
+  final ScrollController _sc = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _sc.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final state = context.getInheritedWidgetOfExactType<AppScope>()?.notifier;
+    if (state != null && _sc.hasClients) state.overviewScroll.value = _sc.offset;
+  }
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +59,7 @@ class OverviewTab extends StatelessWidget {
     final catCount = catList.fold<int>(0, (t, c) => t + c.count);
 
     return ListView(
+      controller: _sc,
       padding: kTabPadding.copyWith(bottom: 120 + MediaQuery.of(context).padding.bottom),
       children: [
         PageTitle(title: month.month, italic: '${month.year}'),

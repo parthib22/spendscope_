@@ -49,7 +49,7 @@ class HomeScreen extends StatelessWidget {
           children: [
             Positioned(
               right: 16,
-              top: 10,
+              top: 18,
               child: CircleIconButton(icon: Icons.settings_outlined, tooltip: 'Settings', onTap: () => openSettingsSheet(context)),
             ),
             Center(

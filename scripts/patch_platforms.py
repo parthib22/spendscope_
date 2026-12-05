@@ -24,6 +24,22 @@ if manifest.exists():
 else:
     print("note: no Android manifest found (skipping)")
 
+# ---- Android NDK: plugins (file_selector, shared_preferences) need NDK 27; Flutter's template pins 26 ----
+NDK = "27.0.12077973"   # raise this if a build ever reports "plugin(s) depend on a different Android NDK version"
+for name in ("build.gradle.kts", "build.gradle"):
+    g = root / "android/app" / name
+    if not g.exists():
+        continue
+    s = g.read_text(encoding="utf-8")
+    s2 = re.sub(r'ndkVersion\s*=\s*[^\n]+', 'ndkVersion = "%s"' % NDK, s, count=1)
+    if s2 == s:
+        s2 = re.sub(r'ndkVersion\s+(?!=)[^\n]+', 'ndkVersion "%s"' % NDK, s, count=1)
+    if s2 == s and "ndkVersion" not in s:
+        s2 = re.sub(r'(\n\s*)(compileSdk[^\n]*\n)', lambda m: m.group(1) + m.group(2) + m.group(1).lstrip("\n") + ('ndkVersion = "%s"\n' % NDK if name.endswith(".kts") else 'ndkVersion "%s"\n' % NDK), s, count=1)
+    if s2 != s:
+        g.write_text(s2, encoding="utf-8")
+    print("NDK pinned in", name)
+
 # ---- iOS Info.plist ---------------------------------------------------------------------
 plist = root / "ios/Runner/Info.plist"
 if plist.exists():

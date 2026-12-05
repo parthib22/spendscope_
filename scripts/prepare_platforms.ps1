@@ -31,6 +31,19 @@ if (Test-Path $manifest) {
   Write-Host 'patched AndroidManifest.xml'
 }
 
+# ---- Android NDK: plugins need NDK 27, Flutter's template pins 26 ----
+$ndk = '27.0.12077973'   # raise if a build reports 'plugin(s) depend on a different Android NDK version'
+foreach ($n in 'build.gradle.kts', 'build.gradle') {
+  $g = Join-Path 'android\app' $n
+  if (Test-Path $g) {
+    $t = [IO.File]::ReadAllText((Resolve-Path $g))
+    $t2 = [regex]::Replace($t, 'ndkVersion\s*=\s*[^\r\n]+', 'ndkVersion = "' + $ndk + '"', 1)
+    if ($t2 -eq $t) { $t2 = [regex]::Replace($t, 'ndkVersion\s+(?!=)[^\r\n]+', 'ndkVersion "' + $ndk + '"', 1) }
+    if ($t2 -ne $t) { [IO.File]::WriteAllText((Resolve-Path $g), $t2, (New-Object Text.UTF8Encoding($false))) }
+    Write-Host "NDK pinned in $n"
+  }
+}
+
 # ---- iOS: display name ----
 $plist = 'ios\Runner\Info.plist'
 if (Test-Path $plist) {

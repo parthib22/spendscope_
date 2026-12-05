@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
 import 'ask_tab.dart';
 import 'home_screen.dart';
 import 'insights_tab.dart';
+import 'format.dart';
 import 'overview_tab.dart';
 import 'patterns_tab.dart';
 import 'settings_sheet.dart';
@@ -30,14 +32,11 @@ class MainShell extends StatelessWidget {
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text.rich(TextSpan(children: [
-                        TextSpan(text: 'Spend', style: serif(26, letterSpacing: -0.4)),
-                        TextSpan(text: 'Scope', style: serif(26, letterSpacing: -0.4, color: AppColors.mute, style: FontStyle.italic)),
-                      ])),
+                      _TopTitle(tab: s.tab, scroll: s.overviewScroll, month: monthOf(s.a!.period.start).month, year: monthOf(s.a!.period.start).year),
                       Row(children: [
                         CircleIconButton(icon: Icons.add_rounded, tooltip: 'Load another CSV', onTap: () => pickCsv(context)),
                         const SizedBox(width: 6),
@@ -126,6 +125,77 @@ class _NavPill extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// Top-left title. It shows "SpendScope" on the Overview, and cross-fades (with a small vertical slide)
+/// to the month and year when you scroll the big month title away, or open any other tab.
+class _TopTitle extends StatefulWidget {
+  const _TopTitle({required this.tab, required this.scroll, required this.month, required this.year});
+  final int tab;
+  final ValueListenable<double> scroll;
+  final String month;
+  final int year;
+
+  @override
+  State<_TopTitle> createState() => _TopTitleState();
+}
+
+class _TopTitleState extends State<_TopTitle> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 380), value: widget.tab == 0 ? 0 : 1);
+
+  @override
+  void didUpdateWidget(covariant _TopTitle old) {
+    super.didUpdateWidget(old);
+    if (widget.tab != 0) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: 'Spend', style: serif(22, letterSpacing: -0.3, color: AppColors.ink.withValues(alpha: 0.72))),
+        TextSpan(text: 'Scope', style: serif(22, letterSpacing: -0.3, color: AppColors.mute.withValues(alpha: 0.85), style: FontStyle.italic)),
+      ]),
+      maxLines: 1,
+    );
+    final month = Text.rich(
+      TextSpan(children: [
+        TextSpan(text: widget.month, style: serif(22, letterSpacing: -0.3, color: AppColors.ink.withValues(alpha: 0.72))),
+        TextSpan(text: ' ${widget.year}', style: serif(22, letterSpacing: -0.3, color: AppColors.mute.withValues(alpha: 0.85), style: FontStyle.italic)),
+      ]),
+      maxLines: 1,
+    );
+    return AnimatedBuilder(
+      animation: Listenable.merge([_c, widget.scroll]),
+      builder: (context, _) {
+        final tabP = Curves.easeOutCubic.transform(_c.value);
+        // the big page title is gone after ~56 px of scrolling; fade over the last stretch
+        final scrollP = ((widget.scroll.value - 20) / 36).clamp(0.0, 1.0);
+        final p = tabP + (1 - tabP) * scrollP;
+        return SizedBox(
+          height: 30,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Opacity(opacity: 1 - p, child: Transform.translate(offset: Offset(0, -10 * p), child: brand)),
+              Opacity(opacity: p, child: Transform.translate(offset: Offset(0, 10 * (1 - p)), child: month)),
+            ],
+          ),
+        );
+      },
     );
   }
 }

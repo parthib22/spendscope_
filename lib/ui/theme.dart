@@ -10,6 +10,8 @@ class AppColors {
   static const dim = Color(0xFFB3B3B9);
   static const line = Color(0xFFEFEFF1);
   static const soft = Color(0xFFF4F4F5);
+  /// unfilled part of progress bars
+  static const track = Color(0xFFE6E6EA);
   static const green = Color(0xFF16A34A);
   static const green2 = Color(0xFF4ADE80);
   static const orange = Color(0xFFF59E0B);

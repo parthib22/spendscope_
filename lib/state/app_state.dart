@@ -53,6 +53,9 @@ class AppState extends ChangeNotifier {
   bool asking = false;
 
   int tab = 0;
+
+  /// Scroll offset of the Overview list; the top bar uses it to swap the app name for the month.
+  final ValueNotifier<double> overviewScroll = ValueNotifier<double>(0);
   bool includeRent = false;
   bool dailyCumulative = false;
 
@@ -139,6 +142,7 @@ class AppState extends ChangeNotifier {
       ai = AiStatus.idle;
       aiError = '';
       tab = 0;
+      overviewScroll.value = 0;
       await _p.setString('ss.csv', text);
       await _p.setString('ss.name', fileName);
       await _p.remove('ss.insights');
@@ -161,6 +165,7 @@ class AppState extends ChangeNotifier {
       await _p.remove('ss.$k');
     }
     a = null;
+    overviewScroll.value = 0;
     insights = null;
     csv = '';
     overrides = {};

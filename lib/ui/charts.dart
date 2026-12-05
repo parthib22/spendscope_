@@ -128,6 +128,7 @@ class _GrowingSegments extends StatelessWidget {
         final t = kEase.transform(((v * (delayMs + durationMs) - delayMs) / durationMs).clamp(0.0, 1.0));
         return SizedBox(
           height: height,
+          width: double.infinity,
           child: LayoutBuilder(
             builder: (context, cons) {
               final w = cons.maxWidth.isFinite ? cons.maxWidth : 300.0;
